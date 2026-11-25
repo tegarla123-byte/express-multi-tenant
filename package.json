@@ -1,0 +1,29 @@
+{
+  "name": "express-multi-tenant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Production-grade multi-tenant Express + TypeScript SaaS backend with AI skills and documentation",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/api",
+    "build": "npm run build --workspace=apps/api",
+    "start": "npm run start --workspace=apps/api",
+    "typecheck": "npm run typecheck --workspace=apps/api",
+    "lint": "npm run lint --workspace=apps/api",
+    "lint:fix": "npm run lint:fix --workspace=apps/api",
+    "format": "prettier --write \"apps/**/*.{ts,json,md}\" \"docs/**/*.md\" \".agents/**/*.md\" \"*.{json,md,yml}\"",
+    "format:check": "prettier --check \"apps/**/*.{ts,json,md}\" \"*.{json,yml}\"",
+    "test": "npm run test --workspace=apps/api",
+    "test:watch": "npm run test:watch --workspace=apps/api",
+    "prisma:validate": "npm run prisma:validate --workspace=apps/api",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3"
+  }
+}
