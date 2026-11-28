@@ -1,6 +1,6 @@
 # ADR-002: Multi-Tenancy Strategy, RBAC & PostgreSQL Row-Level Security
 
-- **Status:** Accepted
+- **Status:** Accepted *(Extended by [ADR-003](./003-standalone-iam-service-model-3.md) for standalone Model 3 IAM)*
 - **Date:** 2026-11-25
 - **Related Modules / Files:** `apps/api/src/tenancy/`, `apps/api/src/infrastructure/database/tenant-transaction.ts`, `infra/postgres/init.sql`, `apps/api/prisma/schema.prisma`
 

@@ -12,11 +12,14 @@ Execute this systematic audit whenever reviewing new modules, endpoints, migrati
 
 ## Audit Checklist
 
-### 1. Tenant Resolution & Trust Boundary
+### 1. Tenant & Application (`appId`) Trust Boundary
 - [ ] Every tenant-scoped route in `apps/api/src/routes/v1.routes.ts` is mounted behind `tenantScoped` (`createTenantContextMiddleware`).
-- [ ] `X-Org-Id` is never trusted without checking an `ACTIVE` membership in `TenantDirectory` / `memberships` table.
+- [ ] RS256 Scoped IAM JWTs are verified against `apps/iam`'s JWKS enforcing **both** `aud === env.APP_ID` and `appId === env.APP_ID` (tokens from `app-finance` must never work on `app-tasks`).
+- [ ] If `X-Org-Id` is sent alongside a Scoped JWT, `X-Org-Id` MUST match `claims.orgId` (mismatch returns `403`).
+- [ ] In header mode, `X-Org-Id` is never trusted without checking an `ACTIVE` 3D `(userId, organizationId, appId)` membership via `TenantDirectory` / `apps/iam`.
 - [ ] Client request payloads (`req.body`, `req.query`, `req.params`) NEVER override `organizationId`; services exclusively source `tenantId` from `getTenantContext()`.
-- [ ] Production config forbids `AUTH_MODE=header` (`apps/api/src/config/env.ts`).
+- [ ] Production config forbids `AUTH_MODE=header` and `IAM_MODE=local` (`apps/api/src/config/env.ts`, `apps/iam/src/config/env.ts`).
+- [ ] `apps/api/prisma/schema.prisma` contains NO direct SQL foreign keys into `apps/iam`'s database tables.
 
 ### 2. Query & Repository Isolation
 - [ ] Every repository method for tenant-owned tables takes `organizationId` explicitly and filters on it (`findMany`, `findFirst`, `update`, `delete`).

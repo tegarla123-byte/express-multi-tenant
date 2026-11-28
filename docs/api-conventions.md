@@ -6,10 +6,14 @@ This API serves both a **React Web Admin Portal** and a **Flutter Mobile App**. 
 
 ## 1. Versioning & Routing
 
-- Infrastructure endpoints live unversioned under `/health/live` and `/health/ready`.
-- All product endpoints are versioned under `/api/v1/...`.
-- User-level endpoints (no tenant selected yet) live under `/api/v1/me/...`.
-- Tenant-scoped endpoints require `X-Org-Id: <organizationId>` alongside authentication.
+- **IAM Service (`apps/iam`, port `3001`):**
+  - `GET /.well-known/jwks.json` — Public RS256 signing keys for offline JWT verification.
+  - `/iam/v1/applications`, `/iam/v1/me/organizations?appId=...`, `POST /iam/v1/tokens/exchange`, `/iam/v1/access/check`.
+- **Business API (`apps/api`, port `3000`, `APP_ID=app-tasks`):**
+  - Infrastructure endpoints live unversioned under `/health/live` and `/health/ready`.
+  - All product endpoints are versioned under `/api/v1/...`.
+  - User-level endpoints live under `/api/v1/me/...`.
+  - Tenant-scoped endpoints accept `Authorization: Bearer <scopedJwt>` (verified locally via `apps/iam`'s JWKS with `aud === APP_ID`) alongside `X-Org-Id: <organizationId>`.
 
 ---
 
@@ -71,8 +75,8 @@ All `4xx` and `5xx` responses use `Content-Type: application/problem+json`:
 | Status | Code | When to Use |
 | :--- | :--- | :--- |
 | `400` | `BAD_REQUEST` / `VALIDATION_ERROR` | Invalid JSON, Zod validation errors, invalid cursor, cross-tenant FK reference |
-| `401` | `UNAUTHORIZED` | Missing, malformed, or expired authentication credentials |
-| `403` | `FORBIDDEN` | Authenticated user lacks active membership in `X-Org-Id` or lacks RBAC permission |
+| `401` | `UNAUTHORIZED` | Missing, malformed, expired, or wrong-`appId` authentication credentials |
+| `403` | `FORBIDDEN` | User lacks active `(orgId, appId)` membership, `X-Org-Id` mismatches JWT `orgId`, or lacks RBAC permission |
 | `404` | `NOT_FOUND` | Unknown route, missing resource, **or resource belongs to another tenant** |
 | `409` | `CONFLICT` | Optimistic locking version mismatch, duplicate unique key (`P2002`), illegal state transition |
 | `503` | `SERVICE_UNAVAILABLE` | `/health/ready` dependency probe failed |

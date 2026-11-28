@@ -17,37 +17,37 @@ npm run check
 ```
 This runs TypeScript type-checking, ESLint, Vitest + Supertest integration tests (including tenant isolation, RBAC, optimistic locking, and audit redaction), and the production build.
 
-### 3. Run the API Server Locally
+### 3. Run the IAM Service, Business API & React Admin Portal Locally
 ```bash
 cp .env.example .env
-npm run dev
+npm run dev:iam   # Terminal 1 -> Standalone IAM service (port 3001, JWKS + 3D RBAC)
+npm run dev:api   # Terminal 2 -> Business API (port 3000, APP_ID=app-tasks)
+npm run dev:web   # Terminal 3 -> React Admin Portal (port 5173, proxies /iam -> :3001, /api -> :3000)
 ```
-The server starts on `http://localhost:3000`.
+Open `http://localhost:5173` — the portal exchanges a real RS256 Scoped JWT with `apps/iam` for `(user, org, app-tasks)` and sends `Authorization: Bearer <jwt>` + `X-Org-Id` to `apps/api`.
 
-### 4. Try Multi-Tenant Requests Locally
-In local `AUTH_MODE=header`, use the seeded demo identities (`user-alice`, `user-bob`, `user-auditor`, `user-charlie`) and organizations (`org-acme`, `org-globex`):
+### 4. Try Multi-Tenant & Multi-App Requests Locally
+In local `AUTH_MODE=header`, use the seeded demo identities (`user-alice`, `user-bob`, `user-auditor`, `user-charlie`), organizations (`org-acme`, `org-globex`), and registered applications (`app-tasks`, `app-finance`):
 
 ```bash
-# 1. Health check
-curl http://localhost:3000/health/live
+# 1. List registered applications in apps/iam
+curl http://localhost:3001/iam/v1/applications
 
-# 2. List organizations available to Alice (OWNER in Acme, MEMBER in Globex)
-curl -H "X-User-Id: user-alice" http://localhost:3000/api/v1/me/organizations
-
-# 3. Create a task in Acme
-curl -X POST http://localhost:3000/api/v1/tasks \
+# 2. Exchange a short-lived RS256 Scoped JWT for Alice in (org-acme, app-tasks)
+curl -X POST http://localhost:3001/iam/v1/tokens/exchange \
   -H "Content-Type: application/json" \
   -H "X-User-Id: user-alice" \
+  -d '{"organizationId":"org-acme","appId":"app-tasks"}'
+
+# 3. Inspect apps/iam's public JWKS used by apps/api (and any external repo)
+curl http://localhost:3001/.well-known/jwks.json
+
+# 4. Create a task in apps/api using the RS256 Bearer token from step 2
+curl -X POST http://localhost:3000/api/v1/tasks \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <SCOPED_JWT>" \
   -H "X-Org-Id: org-acme" \
   -d '{"title":"Prepare Q4 audit report","assigneeId":"user-bob"}'
-
-# 4. List tasks in Globex (strictly isolated — Acme tasks will NEVER appear)
-curl -H "X-User-Id: user-charlie" -H "X-Org-Id: org-globex" \
-  http://localhost:3000/api/v1/tasks
-
-# 5. View append-only audit logs for Acme (requires audit:read permission)
-curl -H "X-User-Id: user-auditor" -H "X-Org-Id: org-acme" \
-  http://localhost:3000/api/v1/audit-logs
 ```
 
 ### 5. Optional: Start Local Infrastructure (PostgreSQL 16 + Redis 7 + MinIO + Mailpit)
@@ -67,7 +67,8 @@ express-multi-tenant/
 ├── docker-compose.yml               # Postgres 16, Redis 7, MinIO (S3), Mailpit (SMTP)
 ├── infra/postgres/init.sql          # Non-superuser app_user for PostgreSQL RLS
 ├── .agents/skills/                  # Progressive-disclosure AI runbooks
-│   ├── add-tenant-module/           # Scaffold new tenant-scoped vertical slices
+│   ├── add-tenant-module/           # Scaffold new tenant-scoped Express modules
+│   ├── add-web-feature/             # Scaffold new multi-tenant React features
 │   ├── multi-tenant-security-audit/ # Audit PRs for cross-tenant & RBAC bugs
 │   ├── prisma-rls-migration/        # Normalized snake_case tables + Postgres RLS SQL
 │   └── write-adr/                   # Architecture Decision Record workflow
@@ -79,18 +80,34 @@ express-multi-tenant/
 │   ├── adr/                         # Architecture Decision Records
 │   ├── requirement.md               # Target product & role requirements
 │   └── senior-roadmap.md            # Step-by-step roadmap & progress tracker
-└── apps/api/
-    ├── prisma/schema.prisma         # Normalized multi-tenant PostgreSQL schema
-    └── src/
-        ├── app.ts                   # Express app factory (testable via Supertest)
-        ├── server.ts                # HTTP server bootstrap + graceful shutdown
-        ├── config/                  # Zod env validation + Pino structured logger
-        ├── common/                  # AppError, RFC 7807, pagination, middlewares
-        ├── tenancy/                 # AsyncLocalStorage context, RBAC, tenant middleware
-        ├── infrastructure/          # Postgres RLS tx helper, append-only AuditService
-        ├── modules/                 # Domain vertical slices (health, organizations, tasks, audit)
-        ├── routes/v1.routes.ts      # Central /api/v1 route mounting
-        └── tests/                   # Unit & Supertest tenant-isolation tests
+└── packages/
+│   └── iam-client/                  # Shared typed IAM SDK + RS256 JWKS token verifier
+└── apps/
+    ├── iam/                         # Standalone Model 3 IAM service (port 3001, 3D RBAC, JWKS)
+    │   ├── prisma/schema.prisma     # Dedicated IAM DB (Organization, Application, User, UserAppMembership)
+    │   └── src/
+    │       ├── crypto/              # RS256 keypair manager & JWT signer
+    │       ├── directory/           # 3D (userId, orgId, appId) membership store
+    │       ├── routes/              # /.well-known/jwks.json & /iam/v1/*
+    │       └── tests/               # 3D isolation, JWKS verification & revocation tests
+    ├── api/                         # Business App #1 (port 3000, APP_ID=app-tasks)
+    │   ├── prisma/schema.prisma     # Domain-only DB (Task, AuditLog — no cross-service SQL FKs)
+    │   └── src/
+    │       ├── app.ts / server.ts   # Express app factory + graceful shutdown
+    │       ├── config/              # Zod env validation + Pino structured logger
+    │       ├── common/              # AppError, RFC 7807, pagination, middlewares
+    │       ├── tenancy/             # AsyncLocalStorage context, RemoteIamTenantDirectory, JWKS middleware
+    │       ├── infrastructure/      # Postgres RLS tx helper, append-only AuditService
+    │       ├── modules/             # Domain vertical slices (health, organizations, tasks, audit)
+    │       ├── routes/v1.routes.ts  # Central /api/v1 route mounting
+    │       └── tests/               # Tenant-isolation & Model 3 cross-service JWKS tests
+    └── web/                         # React Admin Portal (port 5173)
+        └── src/
+            ├── app/                 # TenantProvider (IAM token exchange + cache flush), ErrorBoundary, App
+            ├── lib/                 # Typed API client (Bearer JWT + X-Org-Id) + RFC 7807 parser
+            ├── components/          # OrgSwitcher, <Can> RBAC guard, ProblemBanner
+            ├── features/            # Feature slices (tasks, audit) using TanStack Query + RHF + Zod
+            └── tests/               # React Testing Library cache isolation & RBAC tests
 ```
 
 ---
@@ -103,16 +120,19 @@ express-multi-tenant/
 - **[AI Workflow & Prompt Guide](./docs/ai-workflow.md)** — How to leverage `AGENTS.md` and `.agents/skills/` for fast, safe AI-assisted development.
 - **[ADR-001: Project Setup & Stack](./docs/adr/001-project-setup-and-stack.md)**
 - **[ADR-002: Multi-Tenancy & PostgreSQL RLS](./docs/adr/002-multi-tenancy-and-rls.md)**
+- **[ADR-003: Standalone Multi-App IAM Service (Model 3 / IdAMAN)](./docs/adr/003-standalone-iam-service-model-3.md)**
 - **[Senior Engineering Roadmap](./docs/senior-roadmap.md)**
 
 ## Scripts
 
 | Script | Description |
 | :--- | :--- |
-| `npm run dev` | Run Express API with hot reload (`tsx watch`) |
-| `npm run check` | Run `typecheck`, `lint`, `test`, and `build` |
-| `npm run typecheck` | Strict TypeScript type-check (`noUncheckedIndexedAccess`) |
-| `npm run lint` | Run ESLint across `apps/api/src` |
-| `npm run test` | Run Vitest unit & integration test suite |
-| `npm run build` | Compile TypeScript to `apps/api/dist` |
-| `npm run prisma:validate` | Validate `apps/api/prisma/schema.prisma` |
+| `npm run dev:iam` | Run standalone IAM service (`apps/iam`, port `3001`) |
+| `npm run dev:api` | Run Business API (`apps/api`, port `3000`, `APP_ID=app-tasks`) |
+| `npm run dev:web` | Run React Admin Portal (`apps/web`, port `5173`) |
+| `npm run check` | Run `typecheck`, `lint`, `test`, and `build` across all workspaces |
+| `npm run typecheck` | Strict TypeScript type-check across all workspaces |
+| `npm run lint` | Run ESLint across `packages/iam-client`, `apps/iam`, `apps/api`, `apps/web` |
+| `npm run test` | Run Vitest suites across `apps/iam`, `apps/api`, `apps/web` |
+| `npm run build` | Build `packages/iam-client`, `apps/iam`, `apps/api`, and `apps/web` |
+| `npm run prisma:validate` | Validate both IAM and API Prisma schemas |

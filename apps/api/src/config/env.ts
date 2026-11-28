@@ -9,15 +9,18 @@ const envSchema = z.object({
     .optional(),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   AUTH_MODE: z.enum(['header', 'jwt']).default('header'),
-  JWT_ISSUER: z.string().optional(),
-  JWT_AUDIENCE: z.string().optional(),
-  JWKS_URI: z.string().optional(),
+  APP_ID: z.string().min(1).default('app-tasks'),
+  IAM_MODE: z.enum(['remote', 'local']).optional(),
+  IAM_BASE_URL: z.string().url().default('http://localhost:3001'),
+  IAM_ISSUER: z.string().default('https://iam.local'),
+  IAM_SERVICE_KEY: z.string().optional(),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema> & {
   corsOrigins: string[];
+  resolvedIamMode: 'remote' | 'local';
   resolvedLogLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
 };
 
@@ -39,14 +42,17 @@ export function parseEnv(rawEnv: NodeJS.ProcessEnv = process.env): Env {
     );
   }
 
-  if (parsed.AUTH_MODE === 'jwt' && (!parsed.JWT_ISSUER || !parsed.JWKS_URI)) {
+  const resolvedIamMode = parsed.IAM_MODE ?? (parsed.NODE_ENV === 'test' ? 'local' : 'remote');
+
+  if (parsed.NODE_ENV === 'production' && resolvedIamMode === 'local') {
     throw new Error(
-      'Invalid environment configuration: JWT_ISSUER and JWKS_URI are required when AUTH_MODE="jwt".',
+      'Invalid environment configuration: IAM_MODE="local" is forbidden in production. Use IAM_MODE="remote".',
     );
   }
 
   const resolvedLogLevel =
-    parsed.LOG_LEVEL ?? (parsed.NODE_ENV === 'test' ? 'silent' : parsed.NODE_ENV === 'production' ? 'info' : 'debug');
+    parsed.LOG_LEVEL ??
+    (parsed.NODE_ENV === 'test' ? 'silent' : parsed.NODE_ENV === 'production' ? 'info' : 'debug');
 
   const corsOrigins = parsed.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())
@@ -55,6 +61,7 @@ export function parseEnv(rawEnv: NodeJS.ProcessEnv = process.env): Env {
   return {
     ...parsed,
     corsOrigins,
+    resolvedIamMode,
     resolvedLogLevel,
   };
 }

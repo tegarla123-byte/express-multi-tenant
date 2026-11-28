@@ -1,3 +1,4 @@
+import { createIamTokenVerifier, type IamTokenVerifier } from '@emt/iam-client';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
@@ -18,6 +19,7 @@ import {
   type TaskRepository,
 } from './modules/tasks/task.repository.js';
 import { createV1Router } from './routes/v1.routes.js';
+import { RemoteIamTenantDirectory } from './tenancy/remote-iam-directory.js';
 import {
   InMemoryTenantDirectory,
   type TenantDirectory,
@@ -25,6 +27,7 @@ import {
 
 export interface AppDependencies {
   tenantDirectory?: TenantDirectory;
+  tokenVerifier?: IamTokenVerifier;
   taskRepository?: TaskRepository;
   auditRepository?: AuditRepository;
   readinessProbes?: ReadinessProbe[];
@@ -32,13 +35,34 @@ export interface AppDependencies {
 
 /**
  * Constructs a configured Express application without binding a network port.
- * Keeping `app.ts` separate from `server.ts` allows Supertest integration tests
- * to exercise the full middleware stack in-process with injected repositories.
+ * In `IAM_MODE=remote` (default for dev/prod), automatically delegates membership checks
+ * and RS256 JWKS verification to the standalone `apps/iam` service for `env.APP_ID`.
  */
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
 
-  const tenantDirectory = deps.tenantDirectory ?? new InMemoryTenantDirectory();
+  const useRemoteIam = env.resolvedIamMode === 'remote';
+
+  const tenantDirectory =
+    deps.tenantDirectory ??
+    (useRemoteIam
+      ? new RemoteIamTenantDirectory({
+          iamBaseUrl: env.IAM_BASE_URL,
+          appId: env.APP_ID,
+          serviceKey: env.IAM_SERVICE_KEY,
+        })
+      : new InMemoryTenantDirectory());
+
+  const tokenVerifier =
+    deps.tokenVerifier ??
+    (useRemoteIam
+      ? createIamTokenVerifier({
+          iamBaseUrl: env.IAM_BASE_URL,
+          issuer: env.IAM_ISSUER,
+          expectedAppId: env.APP_ID,
+        })
+      : undefined);
+
   const taskRepository = deps.taskRepository ?? new InMemoryTaskRepository();
   const auditRepository = deps.auditRepository ?? new InMemoryAuditRepository();
   const auditService = new AuditService(auditRepository);
@@ -63,6 +87,7 @@ export function createApp(deps: AppDependencies = {}): Express {
     '/api/v1',
     createV1Router({
       tenantDirectory,
+      tokenVerifier,
       taskRepository,
       auditService,
     }),

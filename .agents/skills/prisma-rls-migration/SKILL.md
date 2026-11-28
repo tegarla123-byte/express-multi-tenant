@@ -8,21 +8,24 @@ description: >-
 
 # Prisma & PostgreSQL RLS Migration Runbook
 
-Follow these exact rules when evolving `apps/api/prisma/schema.prisma` and PostgreSQL migrations.
+This repository maintains **two separate Prisma schemas** (Model 3 service isolation):
+- `apps/iam/prisma/schema.prisma` — IAM DB (`Organization`, `Application`, `User`, `UserAppMembership`, `IamAuditLog`).
+- `apps/api/prisma/schema.prisma` — Domain-only DB (`Task`, `AuditLog`, plus future domain tables like `Form`, `Envelope`, `Schedule`).
+
+Follow these exact rules when evolving either schema and its PostgreSQL migrations.
 
 ## Schema Design Rules
 
 1. **Naming Convention**
    - Prisma fields and model names: `camelCase` / `PascalCase`.
    - PostgreSQL columns and tables: `snake_case` via `@map("...")` and `@@map("...")`.
-   - Primary keys and foreign keys: `@db.Uuid`.
+   - Primary keys and foreign keys: `@db.Uuid` (except string `Application.id` such as `app-tasks`).
    - All timestamps: `@db.Timestamptz(6)` (stored in UTC).
 
-2. **Multi-Tenant Columns & Composite Indexes**
-   - Every tenant-owned table MUST include:
+2. **Multi-Tenant Columns & Composite Indexes (`apps/api/prisma/schema.prisma`)**
+   - Every tenant-owned domain table MUST include a **plain UUID** `organizationId` column (**NO** SQL `@relation` to `Organization` or `User`, which live in `apps/iam`'s separate database):
      ```prisma
      organizationId String @map("organization_id") @db.Uuid
-     organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
      ```
    - **Always put `organizationId` FIRST** in composite indexes and unique constraints:
      - `@@index([organizationId, createdAt, id])` (supports cursor pagination)

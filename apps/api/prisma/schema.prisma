@@ -1,3 +1,8 @@
+// Domain-only PostgreSQL schema owned exclusively by `apps/api` (`APP_ID = app-tasks`).
+// Identity, Organizations, Applications, and 3D Memberships are owned by `apps/iam`
+// (see `apps/iam/prisma/schema.prisma`) so this business app has zero cross-service DB coupling.
+// PostgreSQL Row-Level Security (RLS) still isolates every row by `organization_id`.
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -7,79 +12,14 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum SsoMode {
-  PASSWORD_ONLY
-  SSO_OPTIONAL
-  SSO_ENFORCED
-}
-
-enum TenantRole {
-  OWNER
-  ADMIN
-  MEMBER
-  AUDITOR
-}
-
-enum MembershipStatus {
-  ACTIVE
-  INVITED
-  REVOKED
-}
-
 enum TaskStatus {
   TODO
   IN_PROGRESS
   DONE
 }
 
-model Organization {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String
-  slug      String   @unique
-  ssoMode   SsoMode  @default(PASSWORD_ONLY) @map("sso_mode")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  memberships Membership[]
-  tasks       Task[]
-  auditLogs   AuditLog[]
-
-  @@map("organizations")
-}
-
-model User {
-  id             String   @id @default(uuid()) @db.Uuid
-  externalAuthId String?  @unique @map("external_auth_id")
-  email          String   @unique
-  name           String
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  memberships   Membership[]
-  assignedTasks Task[]       @relation("TaskAssignee")
-
-  @@map("users")
-}
-
-model Membership {
-  id             String           @id @default(uuid()) @db.Uuid
-  organizationId String           @map("organization_id") @db.Uuid
-  userId         String           @map("user_id") @db.Uuid
-  role           TenantRole       @default(MEMBER)
-  status         MembershipStatus @default(ACTIVE)
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([organizationId, userId])
-  @@index([userId, status])
-  @@map("memberships")
-}
-
-/// Tenant-scoped reference resource with optimistic locking (`version`).
-/// Always enable PostgreSQL RLS on this table via migration SQL.
+/// Tenant-scoped domain resource with optimistic locking (`version`).
+/// `organizationId`, `assigneeId`, and `createdById` are plain UUID references validated via `apps/iam`.
 model Task {
   id             String     @id @default(uuid()) @db.Uuid
   organizationId String     @map("organization_id") @db.Uuid
@@ -92,9 +32,6 @@ model Task {
   createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  assignee     User?        @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-
   // Always place `organizationId` FIRST in composite indexes for multi-tenant query plans.
   @@index([organizationId, createdAt, id])
   @@index([organizationId, status, createdAt])
@@ -102,7 +39,8 @@ model Task {
   @@map("tasks")
 }
 
-/// Append-only audit trail. Application DB role should have INSERT + SELECT only (no UPDATE/DELETE).
+/// Append-only audit trail for `apps/api` domain mutations.
+/// Application DB role (`app_user`) should have INSERT + SELECT only (no UPDATE/DELETE).
 model AuditLog {
   id             String   @id @default(uuid()) @db.Uuid
   organizationId String   @map("organization_id") @db.Uuid
@@ -117,8 +55,6 @@ model AuditLog {
   userAgent      String?  @map("user_agent")
   requestId      String   @map("request_id")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, createdAt])
   @@index([organizationId, resourceType, resourceId])

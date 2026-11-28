@@ -12,7 +12,8 @@ This repository is engineered so AI coding assistants (Antigravity, Claude Code,
 
 2. **On-Demand Skills (`.agents/skills/`)**
    - Loaded only when relevant (progressive disclosure keeps context clean):
-     - `add-tenant-module` — Step-by-step runbook + templates to scaffold a new tenant-scoped vertical slice.
+     - `add-tenant-module` — Step-by-step runbook + templates to scaffold a new tenant-scoped Express module.
+     - `add-web-feature` — Step-by-step runbook to scaffold a new React feature slice in `apps/web`.
      - `multi-tenant-security-audit` — Systematic security audit for PRs, endpoints, RBAC, and RLS.
      - `prisma-rls-migration` — Schema conventions, tenant-first composite indexes, and PostgreSQL RLS SQL.
      - `write-adr` — Concise Architecture Decision Record template.
@@ -28,16 +29,16 @@ This repository is engineered so AI coding assistants (Antigravity, Claude Code,
 > "Using the `add-tenant-module` skill, create a new `forms` module supporting `Form`, immutable `FormVersion` (`DRAFT` -> `PUBLISHED`), and `FormSubmission`. Enforce `forms:read`, `forms:write`, and `forms:publish` RBAC permissions, write audit logs on mutations, and add full tenant-isolation tests."
 
 ### 2. Wire PostgreSQL + Prisma + RLS
-> "Using the `prisma-rls-migration` skill, implement `PrismaTaskRepository` and `PrismaTenantDirectory` backed by `apps/api/prisma/schema.prisma`, wrap tenant operations with `withTenantTransaction`, generate the RLS migration SQL, and update `/health/ready` to probe PostgreSQL."
+> "Using the `prisma-rls-migration` skill, implement `PrismaTaskRepository` backed by `apps/api/prisma/schema.prisma` (wrapping queries in `withTenantTransaction` + RLS SQL) and `PrismaIamDirectory` backed by `apps/iam/prisma/schema.prisma`, then update `/health/ready` in both services to probe PostgreSQL."
 
 ### 3. Security Audit Before Merging a PR
-> "Run the `multi-tenant-security-audit` skill across `apps/api/src/modules/` and `apps/api/src/tenancy/`. Report any cross-tenant isolation gaps, RBAC oversights, or audit redaction issues with exact file paths and fixes."
+> "Run the `multi-tenant-security-audit` skill across `apps/iam/`, `apps/api/`, and `apps/web/`. Report any cross-tenant isolation gaps, cross-app `appId` token bypasses, RBAC oversights, or audit redaction issues with exact file paths and fixes."
 
-### 4. Add Enterprise Auth (OIDC / Cognito JWKS)
-> "Implement `AUTH_MODE=jwt` verification in `apps/api/src/tenancy/tenant-middleware.ts` using `jose` JWKS (validating `iss`, `aud`, `exp`), add `POST /api/v1/auth/discover` for per-org Home Realm Discovery, write integration tests for valid/expired/tampered tokens, and document the design with `write-adr`."
+### 4. Add Enterprise Auth (OIDC / Cognito JWKS) to `apps/iam`
+> "Implement upstream OIDC/Cognito JWT verification in `apps/iam` for `AUTH_MODE=jwt` using `jose` JWKS (validating `iss`, `aud`, `exp`), add `POST /iam/v1/auth/discover` for per-org Home Realm Discovery, write integration tests for valid/expired/tampered tokens, and document the design with `write-adr`."
 
 ### 5. Document an Architectural Decision
-> "Use the `write-adr` skill to create `docs/adr/003-auth-and-per-org-sso.md` explaining our OIDC PKCE + Cognito/Keycloak broker and Home Realm Discovery design."
+> "Use the `write-adr` skill to create `docs/adr/004-enterprise-sso-and-oidc.md` explaining our OIDC PKCE + Cognito/Keycloak broker and Home Realm Discovery design."
 
 ---
 

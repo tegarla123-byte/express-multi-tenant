@@ -15,9 +15,9 @@ Refer to `apps/api/src/modules/tasks/` as the live canonical example and
 
 ## Steps
 
-1. **Define Permissions**
-   - Open `apps/api/src/tenancy/permissions.ts`.
-   - Add granular permissions (`<domain>:read`, `<domain>:write`, `<domain>:delete`, or custom actions like `forms:publish`) to `PERMISSIONS` and assign them to appropriate roles in `ROLE_PERMISSIONS`.
+1. **Define Permissions (Both API & IAM)**
+   - Add granular permissions (`<domain>:read`, `<domain>:write`, `<domain>:delete`, or custom actions like `forms:publish`) to `PERMISSIONS` and `ROLE_PERMISSIONS` in `apps/api/src/tenancy/permissions.ts`.
+   - Also grant those permissions to the matching roles for `app-tasks` inside `apps/iam/src/directory/iam-directory.ts` (`APP_ROLE_PERMISSIONS['app-tasks']`) so RS256 Scoped JWTs issued by `apps/iam` include them.
 
 2. **Create the Vertical Slice Directory**
    Create `apps/api/src/modules/<domain>/` with these 5 files:

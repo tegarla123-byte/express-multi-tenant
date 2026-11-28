@@ -1,0 +1,103 @@
+// Dedicated PostgreSQL schema owned exclusively by `apps/iam` (Model 3 / IdAMAN architecture).
+// Consuming business apps (`apps/api`, future `apps/finance`, or external repos) NEVER query
+// these tables directly — they verify RS256 Scoped JWTs via JWKS or call `/iam/v1/*`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("IAM_DATABASE_URL")
+}
+
+enum SsoMode {
+  PASSWORD_ONLY
+  SSO_OPTIONAL
+  SSO_ENFORCED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  REVOKED
+}
+
+model Organization {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String   @unique
+  ssoMode   SsoMode  @default(PASSWORD_ONLY) @map("sso_mode")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships UserAppMembership[]
+  auditLogs   IamAuditLog[]
+
+  @@map("organizations")
+}
+
+/// Registered consuming applications (e.g. `app-tasks`, `app-finance`).
+/// Enables 3D access control: (user, organization, application) -> role & permissions.
+model Application {
+  id          String   @id
+  name        String
+  slug        String   @unique
+  description String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships UserAppMembership[]
+
+  @@map("applications")
+}
+
+model User {
+  id             String   @id @default(uuid()) @db.Uuid
+  externalAuthId String?  @unique @map("external_auth_id")
+  email          String   @unique
+  name           String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships UserAppMembership[]
+
+  @@map("users")
+}
+
+/// 3D Multi-Tenant + Multi-App Membership (IdAMAN model).
+model UserAppMembership {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  appId          String           @map("app_id")
+  role           String
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application  Application  @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId, appId])
+  @@index([userId, appId, status])
+  @@index([organizationId, appId, status])
+  @@map("user_app_memberships")
+}
+
+model IamAuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  actorId        String   @map("actor_id")
+  action         String
+  targetAppId    String?  @map("target_app_id")
+  metadata       Json?
+  requestId      String   @map("request_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@map("iam_audit_logs")
+}
