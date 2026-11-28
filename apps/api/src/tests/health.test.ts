@@ -57,4 +57,18 @@ describe('Health, Observability & Environment Config', () => {
       }),
     ).toThrow(/AUTH_MODE="header" is forbidden in production/);
   });
+
+  it('serves OpenAPI 3.1 JSON at /openapi.json and Swagger UI at /docs/', async () => {
+    const app = createApp();
+
+    const specRes = await request(app).get('/openapi.json');
+    expect(specRes.status).toBe(200);
+    expect(specRes.body.openapi).toBe('3.1.0');
+    expect(specRes.body.paths).toHaveProperty('/api/v1/tasks');
+    expect(specRes.body.components.schemas).toHaveProperty('CreateTaskRequest');
+
+    const docsRes = await request(app).get('/docs/');
+    expect(docsRes.status).toBe(200);
+    expect(docsRes.text).toContain('Swagger UI');
+  });
 });

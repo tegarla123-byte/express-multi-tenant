@@ -2,11 +2,13 @@ import { createIamTokenVerifier, type IamTokenVerifier } from '@emt/iam-client';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
+import swaggerUi from 'swagger-ui-express';
 import { errorHandlerMiddleware } from './common/middleware/error-handler.js';
 import { httpLoggerMiddleware } from './common/middleware/http-logger.js';
 import { notFoundMiddleware } from './common/middleware/not-found.js';
 import { requestIdMiddleware } from './common/middleware/request-id.js';
 import { env } from './config/env.js';
+import { buildApiOpenApiSpec } from './docs/openapi.js';
 import {
   AuditService,
   InMemoryAuditRepository,
@@ -69,7 +71,12 @@ export function createApp(deps: AppDependencies = {}): Express {
 
   app.disable('x-powered-by');
   app.use(requestIdMiddleware);
-  app.use(helmet());
+  app.use(
+    helmet({
+      // Swagger UI initializes inline scripts/styles on `/docs`
+      contentSecurityPolicy: false,
+    }),
+  );
   app.use(
     cors({
       origin: env.corsOrigins,
@@ -79,8 +86,13 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use(express.json({ limit: '1mb' }));
   app.use(httpLoggerMiddleware);
 
-  // Unauthenticated infrastructure endpoints
+  // Unauthenticated infrastructure & OpenAPI endpoints
   app.use('/health', createHealthRouter(deps.readinessProbes));
+  const openApiSpec = buildApiOpenApiSpec();
+  app.get('/openapi.json', (_req, res) => {
+    res.status(200).json(openApiSpec);
+  });
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
   // Versioned API surface (kept backward-compatible for React Web & Flutter Mobile)
   app.use(

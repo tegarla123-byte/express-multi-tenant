@@ -2,6 +2,7 @@ import cors from 'cors';
 import express, { type Express, type Request } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
+import swaggerUi from 'swagger-ui-express';
 import {
   asyncHandler,
   errorHandlerMiddleware,
@@ -13,6 +14,7 @@ import { iamEnv } from './config/env.js';
 import { logger } from './config/logger.js';
 import { IamKeyManager } from './crypto/signing-keys.js';
 import { InMemoryIamDirectory, type IamDirectory } from './directory/iam-directory.js';
+import { buildIamOpenApiSpec } from './docs/openapi.js';
 import { createIamV1Router } from './routes/iam.routes.js';
 
 export interface IamAppDependencies {
@@ -27,7 +29,12 @@ export function createIamApp(deps: IamAppDependencies = {}): Express {
 
   app.disable('x-powered-by');
   app.use(requestIdMiddleware);
-  app.use(helmet());
+  app.use(
+    helmet({
+      // Swagger UI initializes inline scripts/styles on `/docs`
+      contentSecurityPolicy: false,
+    }),
+  );
   app.use(
     cors({
       origin: iamEnv.corsOrigins,
@@ -67,6 +74,13 @@ export function createIamApp(deps: IamAppDependencies = {}): Express {
       res.status(200).json(jwks);
     }),
   );
+
+  // OpenAPI 3.1 specification & interactive Swagger UI
+  const openApiSpec = buildIamOpenApiSpec(`http://localhost:${iamEnv.IAM_PORT}`);
+  app.get('/openapi.json', (_req, res) => {
+    res.status(200).json(openApiSpec);
+  });
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
   app.use('/iam/v1', createIamV1Router(directory, keyManager));
 

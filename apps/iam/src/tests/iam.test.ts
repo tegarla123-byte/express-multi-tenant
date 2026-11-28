@@ -106,4 +106,16 @@ describe('Standalone IAM Service (Model 3 / IdAMAN 3D Access Control)', () => {
       .send({ organizationId: 'org-acme', appId: 'app-tasks' });
     expect(afterRevoke.status).toBe(403);
   });
+
+  it('serves OpenAPI 3.1 JSON at /openapi.json and Swagger UI at /docs/', async () => {
+    const specRes = await request(app).get('/openapi.json');
+    expect(specRes.status).toBe(200);
+    expect(specRes.body.openapi).toBe('3.1.0');
+    expect(specRes.body.paths).toHaveProperty('/iam/v1/tokens/exchange');
+    expect(specRes.body.paths).toHaveProperty('/.well-known/jwks.json');
+
+    const docsRes = await request(app).get('/docs/');
+    expect(docsRes.status).toBe(200);
+    expect(docsRes.text).toContain('Swagger UI');
+  });
 });

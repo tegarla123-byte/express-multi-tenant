@@ -7,9 +7,11 @@ This API serves both a **React Web Admin Portal** and a **Flutter Mobile App**. 
 ## 1. Versioning & Routing
 
 - **IAM Service (`apps/iam`, port `3001`):**
+  - `GET /docs` & `GET /openapi.json` — Interactive Swagger UI and OpenAPI 3.1 specification.
   - `GET /.well-known/jwks.json` — Public RS256 signing keys for offline JWT verification.
   - `/iam/v1/applications`, `/iam/v1/me/organizations?appId=...`, `POST /iam/v1/tokens/exchange`, `/iam/v1/access/check`.
 - **Business API (`apps/api`, port `3000`, `APP_ID=app-tasks`):**
+  - `GET /docs` & `GET /openapi.json` — Interactive Swagger UI and OpenAPI 3.1 specification (schemas generated directly from Zod via `z.toJSONSchema`).
   - Infrastructure endpoints live unversioned under `/health/live` and `/health/ready`.
   - All product endpoints are versioned under `/api/v1/...`.
   - User-level endpoints live under `/api/v1/me/...`.

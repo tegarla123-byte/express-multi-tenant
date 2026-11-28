@@ -32,12 +32,13 @@ Refer to `apps/api/src/modules/tasks/` as the live canonical example and
    - `<name>.controller.ts` — Thin Express adapter invoking the service and returning `sendSuccess(...)` or `204`.
    - `<name>.routes.ts` — Express `Router` wiring `requirePermission(...)`, `validate(...)`, and `asyncHandler(...)` on every endpoint.
 
-3. **Wire Dependency Injection & Routing**
+3. **Wire Dependency Injection, Routing & OpenAPI**
    - Add the repository to `AppDependencies` in `apps/api/src/app.ts` and `V1RouterDependencies` in `apps/api/src/routes/v1.routes.ts`.
    - Mount the router under `tenantScoped` in `apps/api/src/routes/v1.routes.ts`:
      ```ts
      router.use('/<plural-resource>', tenantScoped, create<Name>Router(controller));
      ```
+   - Register the new routes and Zod schemas (`z.toJSONSchema(...)`) in `apps/api/src/docs/openapi.ts` so `/docs` and `/openapi.json` stay in sync for React Web & Flutter clients.
 
 4. **Update Prisma Schema (if DB-backed)**
    - If the resource is persisted in PostgreSQL, also activate the `prisma-rls-migration` skill to add the model with `organizationId` first in composite indexes and RLS policies.
