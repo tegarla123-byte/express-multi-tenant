@@ -43,7 +43,7 @@ export interface AppDependencies {
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
 
-  const useRemoteIam = env.resolvedIamMode === 'remote';
+  const useRemoteIam = env.IAM_MODE === 'remote';
 
   const tenantDirectory =
     deps.tenantDirectory ??

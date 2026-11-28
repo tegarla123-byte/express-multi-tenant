@@ -2,7 +2,7 @@ import pino from 'pino';
 import { iamEnv } from './env.js';
 
 export const logger = pino({
-  level: iamEnv.resolvedLogLevel,
+  level: iamEnv.LOG_LEVEL,
   redact: {
     paths: ['req.headers.authorization', 'req.headers.cookie', 'accessToken', 'privateKey'],
     censor: '[REDACTED]',
