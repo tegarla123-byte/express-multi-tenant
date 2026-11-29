@@ -1,5 +1,11 @@
-import 'dotenv/config';
+import path from 'node:path';
+import dotenv from 'dotenv';
 import { z } from 'zod';
+
+// Load app-local `.env` first (if present), then fall back to monorepo root `.env`.
+// Existing process.env values are never overwritten by dotenv.
+dotenv.config();
+dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 
 const iamEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
